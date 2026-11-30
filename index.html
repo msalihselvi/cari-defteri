@@ -69,6 +69,20 @@ input:focus,textarea:focus,button:focus-visible{outline:2px solid var(--accent);
 .bar{position:fixed;left:0;right:0;bottom:0;background:var(--card);border-top:1px solid var(--line);padding-top:10px;padding-bottom:calc(10px + env(safe-area-inset-bottom,0px));padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));z-index:5}
 .bar .in{max-width:640px;margin:0 auto;display:flex;gap:8px}
 .bar .btn{flex:1}
+.bar .in.in4{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+.ibtn{font:inherit;border:0;border-radius:12px;padding:10px 4px;cursor:pointer;color:var(--on-solid);display:flex;flex-direction:column;align-items:center;gap:1px;min-width:0}
+.ibtn b{font-size:.98rem}
+.ibtn small{font-size:.7rem;opacity:.9;white-space:nowrap}
+.ibtn.borc{background:var(--borc)} .ibtn.alacak{background:var(--alacak)}
+.search{display:flex;gap:8px;align-items:center}
+.search input{flex:1;min-width:0}
+.search .btn{white-space:nowrap;padding:11px 14px}
+.h-cari{margin-top:-6px;color:var(--muted);font-weight:600}
+.cs-list{display:flex;flex-direction:column;max-height:50vh;overflow:auto;border:1px solid var(--line);border-radius:12px}
+.cs-row{font:inherit;display:flex;justify-content:space-between;align-items:center;gap:10px;text-align:left;background:var(--card);color:var(--fg);border:0;border-top:1px solid var(--line);padding:13px 14px;cursor:pointer}
+.cs-row:first-child{border-top:0}
+.cs-row small{display:block;color:var(--muted);font-size:.8rem}
+.cs-yeni{font:inherit;font-weight:700;text-align:left;background:var(--alacak-bg);color:var(--accent);border:1px dashed var(--accent);border-radius:12px;padding:13px 14px;cursor:pointer}
 .sheet-bg{position:fixed;inset:0;background:var(--shade);z-index:20;display:flex;align-items:flex-end;justify-content:center}
 .sheet{background:var(--card);width:100%;max-width:640px;border-radius:18px 18px 0 0;padding:18px max(16px,env(safe-area-inset-right,0px)) calc(18px + env(safe-area-inset-bottom,0px)) max(16px,env(safe-area-inset-left,0px));display:flex;flex-direction:column;gap:12px;max-height:92vh;overflow:auto}
 .sheet label{display:flex;flex-direction:column;gap:5px;font-size:.85rem;color:var(--muted);font-weight:600}
@@ -343,7 +357,7 @@ function renderList(app){
         <div><small>Ödeme</small><b class="num">${tl(buAy.O)}</b></div>
       </div>
     </section>
-    <div class="search"><input id="q" type="search" placeholder="Cari ara (ad veya telefon)" value="${esc(S.q)}" autocomplete="off"></div>
+    <div class="search"><input id="q" type="search" placeholder="Cari ara (ad veya telefon)" value="${esc(S.q)}" autocomplete="off"><button class="btn sm" id="yeniCari">+ Cari</button></div>
     <div class="chips" role="tablist">
       <button class="chip ${f==='tum'?'on':''}" data-f="tum">Tümü <span>${sayac.tum}</span></button>
       <button class="chip ${f==='borclu'?'on':''}" data-f="borclu">Borçlular <span>${sayac.borclu}</span></button>
@@ -357,7 +371,7 @@ function renderList(app){
           <div class="main"><div class="name">${esc(r.ad)}</div><div class="sub">${r.son?`Son işlem ${trDate(r.son)}`:'Henüz işlem yok'}${r.telefon?' · '+esc(r.telefon):''}</div></div>
           <div class="amt"><div class="num ${cls==='borc'?'c-borc':cls==='alacak'?'c-alacak':''}">${tl(Math.abs(r.bak))} ₺</div>${vd[r.id].gecikmis>0.004 ? `<span class="pill gec">${gunFark(today(), vd[r.id].enEskiVade)} gün gecikti</span>` : vd[r.id].yakin>0.004 ? `<span class="pill yakin">Vade yakın</span>` : `<span class="pill ${cls}">${lbl}</span>`}</div>
         </button>`}).join('') :
-        `<div class="empty">${S.cariler.length ? 'Bu filtreye uyan cari yok.' : '<b>Henüz cari yok.</b><br>Alttaki <b>Yeni Cari</b> ile ilk müşteri veya tedarikçinizi ekleyin.'}</div>`}
+        `<div class="empty">${S.cariler.length ? 'Bu filtreye uyan cari yok.' : '<b>Henüz cari yok.</b><br>Alttaki <b>Satış</b>, <b>Alış</b>, <b>Tahsilat</b> veya <b>Ödeme</b> düğmesine basın; cariyi orada ekleyebilirsiniz.'}</div>`}
     </div>
     <p class="note">Kırmızı: cari size borçlu · Yeşil: siz cariye borçlusunuz.<br>Kayıtlar yalnızca bu telefonda durur. Ara sıra <b>Yedek</b> alın.</p>`;
   $('#q').addEventListener('input', e => { S.q = e.target.value; const pos = e.target.selectionStart; renderList(app); const i=$('#q'); i.focus(); i.setSelectionRange(pos,pos); });
@@ -372,7 +386,8 @@ function renderList(app){
   $('#bulutDurum').onclick = () => ortakDefterSheet();
   app.querySelectorAll('[data-hr]').forEach(b => b.onclick = () => hatirlaticiSheet(b.dataset.hr));
   if ($('#vadeFiltre')) $('#vadeFiltre').onclick = () => { S.filtre='vade'; renderList(app); };
-  bar([['+ Yeni Cari','btn', () => cariSheet()]]);
+  $('#yeniCari').onclick = () => cariSheet();
+  islemBar();
 }
 
 function renderDetail(app){
@@ -394,7 +409,6 @@ function renderDetail(app){
         <button class="btn ghost sm" id="edit">Cariyi düzenle</button>
         <button class="btn sm" id="pdf">PDF ekstre</button>
         <button class="btn ghost sm" id="share">Yazı olarak gönder</button>
-        <button class="btn ghost sm" id="para">Para al / ver</button>
       </div>
     </div>
     <div class="list">
@@ -402,19 +416,52 @@ function renderDetail(app){
         <button class="row" data-h="${esc(h.id)}">
           <div class="main"><div class="name">${esc(h.aciklama || kalemOzet(h) || tur(h).ad)}</div><div class="sub">${trDate(h.tarih)} · <span class="${tur(h).renk}">${tur(h).ad}</span>${h.odeme && ODEME[h.odeme] ? ' · '+ODEME[h.odeme] : ''}${h.aciklama && kalemOzet(h) ? ' · '+kalemOzet(h) : ''}${h.vade ? ` · <span class="${h.vade<today()?'c-borc':''}">vade ${trDate(h.vade)}</span>` : ''}</div></div>
           <div class="amt"><div class="num ${tur(h).renk}">${tur(h).isaret>0?'+':'−'}${tl(h.tutar)}</div><small class="num">bakiye ${tl(h.run)}</small></div>
-        </button>`).join('') : `<div class="empty">Bu caride hareket yok.<br>Sattığınızda <b>Satış</b>, aldığınızda <b>Alış</b> girin.<br>Para alıp verdiğinizde <b>Para al / ver</b>'i kullanın.</div>`}
+        </button>`).join('') : `<div class="empty">Bu caride hareket yok.<br>Alttaki düğmelerden birine basın:<br><b>Satış</b> sattınız · <b>Alış</b> aldınız · <b>Tahsilat</b> para aldınız · <b>Ödeme</b> para verdiniz.</div>`}
     </div>`;
   $('#back').onclick = () => { S.view='list'; render(); };
   $('#edit').onclick = () => cariSheet(c);
   $('#share').onclick = () => ekstreGonder(c, withRun);
   $('#pdf').onclick = () => ekstrePdf(c, withRun);
-  $('#para').onclick = () => hareketSheet(c.id,null,'T');
   app.querySelectorAll('[data-h]').forEach(b => b.onclick = () => hareketSheet(c.id, S.hareketler.find(h=>h.id===b.dataset.h)));
-  bar([['+ Satış','btn borc', () => hareketSheet(c.id,null,'S')], ['+ Alış','btn alacak', () => hareketSheet(c.id,null,'L')]]);
+  islemBar(c.id);
 }
 
+const ISLEM = [['S','Satış','sattım','borc'],['L','Alış','aldım','alacak'],['T','Tahsilat','para aldım','alacak'],['O','Ödeme','para verdim','borc']];
+function islemBar(cariId){
+  const i = $('#barIn'); i.innerHTML=''; i.className='in in4';
+  ISLEM.forEach(([t,ad,alt,renk]) => {
+    const x = document.createElement('button'); x.className = 'ibtn '+renk;
+    x.innerHTML = `<b>${ad}</b><small>${alt}</small>`;
+    x.onclick = () => cariId ? hareketSheet(cariId,null,t) : cariSecSheet(t);
+    i.appendChild(x);
+  });
+}
+function cariSecSheet(t, q){
+  q = q || '';
+  const ad = TUR[t].ad;
+  const nq = q.toLocaleLowerCase('tr').trim();
+  const liste = S.cariler.map(c => ({...c, ...bakiye(c.id)}))
+    .filter(c => !nq || (c.ad||'').toLocaleLowerCase('tr').includes(nq) || (c.telefon||'').includes(nq))
+    .sort((a,b) => (b.son||'').localeCompare(a.son||'') || (a.ad||'').localeCompare(b.ad||'','tr'));
+  sheet(`
+    <h2>${ad}: kime?</h2>
+    <input id="cs-q" type="search" placeholder="Cari ara" value="${esc(q)}" autocomplete="off">
+    ${q.trim() && !liste.some(c => normAd(c.ad)===normAd(q)) ? `<button class="cs-yeni" id="cs-yeni">+ “${esc(q.trim())}” adında yeni cari ekle</button>` : ''}
+    <div class="cs-list">${liste.map(c => { const [cls,lbl]=durum(c.bak); return `<button class="cs-row" data-c="${esc(c.id)}"><span><b>${esc(c.ad)}</b>${c.telefon?`<small>${esc(c.telefon)}</small>`:''}</span><span class="num ${cls==='borc'?'c-borc':cls==='alacak'?'c-alacak':''}">${tl(Math.abs(c.bak))} ₺</span></button>`; }).join('')
+      || `<div class="empty" style="padding:14px">${S.cariler.length ? 'Bulunamadı. Yukarıdan yeni cari ekleyin.' : 'Henüz cari yok. Yukarıya adını yazın, yeni cari olarak ekleyin.'}</div>`}</div>
+    <div class="actions"><button class="btn ghost" id="f-cancel">Vazgeç</button></div>`, close => {
+    const inp = $('#cs-q');
+    inp.oninput = e => { const v = e.target.value, pos = e.target.selectionStart; cariSecSheet(t, v); const n = $('#cs-q'); n.focus(); n.setSelectionRange(pos,pos); };
+    document.querySelectorAll('.cs-row').forEach(b => b.onclick = () => hareketSheet(b.dataset.c, null, t));
+    if ($('#cs-yeni')) $('#cs-yeni').onclick = () => {
+      const n = {id:uid(), ad:q.trim(), telefon:'', adres:'', notlar:'', olusturma:Date.now()};
+      S.cariler.push(n); save(); hareketSheet(n.id, null, t);
+    };
+    $('#f-cancel').onclick = close;
+  });
+}
 function bar(btns){
-  const i = $('#barIn'); i.innerHTML='';
+  const i = $('#barIn'); i.innerHTML=''; i.className='in';
   btns.forEach(([t,cls,fn]) => { const x=document.createElement('button'); x.className=cls; x.textContent=t; x.onclick=fn; i.appendChild(x); });
 }
 
@@ -469,7 +516,8 @@ function hareketSheet(cariId, h, yeniTur){
     ? `<button class="borc" data-t="S">Satış<br><small style="font-weight:500">siz sattınız</small></button><button class="alacak" data-t="L">Alış<br><small style="font-weight:500">siz aldınız</small></button>`
     : `<button class="alacak" data-t="T">Tahsilat<br><small style="font-weight:500">para aldınız</small></button><button class="borc" data-t="O">Ödeme<br><small style="font-weight:500">para verdiniz</small></button>`;
   sheet(`
-    <h2>${h ? 'Hareketi düzenle' : grup==='mal' ? 'Yeni satış / alış' : 'Para al / ver'}</h2>
+    <h2>${h ? 'Hareketi düzenle' : TUR[t].ad}</h2>
+    <div class="h-cari">${esc((S.cariler.find(c=>c.id===cariId)||{}).ad||'')}</div>
     <div class="seg">${segHtml}</div>
     ${grup==='mal' ? `
       <div id="kalemler" class="kalemler"></div>
@@ -566,7 +614,7 @@ function hareketSheet(cariId, h, yeniTur){
         if (h) delete h.kalemler;
       }
       if (h) Object.assign(h, body); else S.hareketler.push({id:uid(), ...body, olusturma:Date.now()});
-      if (save()) { close(); toast('Kaydedildi'); }
+      if (save()) { close(); toast(`${TUR[t].ad} kaydedildi · ${(S.cariler.find(c=>c.id===cariId)||{}).ad||''}`); }
     };
     if (h) $('#f-del').onclick = () => {
       $('#delWrap').innerHTML = `<button class="btn borc" id="f-del2" style="flex:1">Evet, bu hareketi sil</button>`;
