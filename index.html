@@ -1328,6 +1328,8 @@ if (!S.urunler.length && S.hareketler.some(h=>h.kalemler&&h.kalemler.length)) {
   S.hareketler.slice().sort((a,b)=>a.tarih<b.tarih?-1:1).forEach(h => { if (h.kalemler) urunOgren(h.kalemler, h.tur==='L'?'L':'S'); });
   save();
 }
+// test verisi bir kez kendiliğinden eklenir; silinirse geri gelmez
+if (!S.ayarlar.testEklendi) { S.ayarlar.testEklendi = Date.now(); if (!testVarMi()) testEkle(); save(); }
 render();
 bulutBaglan();
 if ('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js').catch(()=>{});
