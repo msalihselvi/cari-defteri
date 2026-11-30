@@ -114,6 +114,17 @@ input:focus,textarea:focus,button:focus-visible{outline:2px solid var(--accent);
 .safari-warn{background:var(--warn-bg);color:var(--warn);border:1px solid var(--warn);border-radius:14px;padding:12px 14px;margin-bottom:12px;font-size:.9rem;line-height:1.45}
 .safari-warn ol{margin:8px 0 10px;padding-left:20px}
 .safari-warn li{margin-bottom:3px}
+.bulut{display:flex;align-items:center;gap:6px;font:inherit;font-size:.78rem;font-weight:600;color:var(--hero-fg);background:rgba(255,255,255,.14);border:1px solid rgba(255,255,255,.22);border-radius:99px;padding:5px 10px;cursor:pointer;white-space:nowrap}
+.bulut i{width:8px;height:8px;border-radius:50%;background:#cfd8d3}
+.bulut[data-d="bagli"] i{background:#8fd9ae}
+.bulut[data-d="gonderiyor"] i,.bulut[data-d="baglaniyor"] i{background:#f3cf75}
+.bulut[data-d="cevrimdisi"] i{background:#cfd8d3}
+.bulut[data-d="hata"] i{background:#ffb4a8}
+.ortak-btn{width:100%;font:inherit;display:flex;justify-content:space-between;align-items:center;gap:10px;text-align:left;background:var(--alacak-bg);color:var(--fg);border:1px solid var(--accent);border-radius:12px;padding:12px 14px;cursor:pointer}
+.ortak-btn small{display:block;color:var(--muted);font-size:.8rem;margin-top:2px}
+.kod-kutu{background:var(--bg);border:1px dashed var(--accent);border-radius:12px;padding:12px 14px;text-align:center}
+.kod-kutu small{display:block;color:var(--muted);font-size:.75rem;letter-spacing:.06em;text-transform:uppercase}
+.kod-kutu b{font-size:1.15rem;letter-spacing:.04em;word-break:break-all;user-select:all;-webkit-user-select:all}
 .quick{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-bottom:12px}
 .quick .qbtn{padding:9px 9px}
 .quick .qbtn b{font-size:.88rem}
@@ -207,10 +218,11 @@ function load(){
   try { const d = JSON.parse(localStorage.getItem(KEY) || 'null'); if (d) { S.cariler = d.cariler||[]; S.hareketler = d.hareketler||[]; S.urunler = d.urunler||[]; S.hatirlaticilar = d.hatirlaticilar||[]; S.ayarlar = d.ayarlar||{}; S.sonYedek = d.sonYedek||0; } }
   catch(e){ toast('Kayıtlar okunamadı'); }
 }
-function save(){
+function yerelKaydet(){
   try { localStorage.setItem(KEY, JSON.stringify({cariler:S.cariler, hareketler:S.hareketler, urunler:S.urunler, hatirlaticilar:S.hatirlaticilar, ayarlar:S.ayarlar, sonYedek:S.sonYedek})); return true; }
   catch(e){ toast('Kaydedilemedi: telefon hafızası dolu olabilir'); return false; }
 }
+function save(){ const ok = yerelKaydet(); if (ok) { try { bulutGonder(); } catch(e){} } return ok; }
 try { navigator.storage && navigator.storage.persist && navigator.storage.persist(); } catch(e){}
 
 // Türler: S=Satış (cari borçlanır), L=Alış (cariye borçlanırız), T=Tahsilat (cari ödedi), O=Ödeme (cariye ödedik)
@@ -296,7 +308,7 @@ function renderList(app){
   const tarihStr = new Date().toLocaleDateString('tr-TR',{day:'numeric',month:'long',weekday:'long'});
   app.innerHTML = `
     <header class="hero">
-      <div class="hero-top"><div><div class="hero-date">${tarihStr}</div><h1>Cari Defteri</h1></div></div>
+      <div class="hero-top"><div><div class="hero-date">${tarihStr}</div><h1>Cari Defteri</h1></div><button class="bulut" id="bulutDurum" ${S.ayarlar.defterKod?'':'hidden'} data-d="${BULUT.durum}"><i></i><span>${DURUM_YAZI[BULUT.durum]||''}</span></button></div>
       <div class="hero-net">
         <small>Net durum</small>
         <div class="hero-amt num">${net<-0.004?'−':''}${tl(Math.abs(net))} <span>₺</span></div>
@@ -357,6 +369,7 @@ function renderList(app){
   $('#q-rapor').onclick = () => raporSheet();
   $('#q-urun').onclick = () => urunlerSheet();
   $('#q-hat').onclick = () => hatirlaticiSheet();
+  $('#bulutDurum').onclick = () => ortakDefterSheet();
   app.querySelectorAll('[data-hr]').forEach(b => b.onclick = () => hatirlaticiSheet(b.dataset.hr));
   if ($('#vadeFiltre')) $('#vadeFiltre').onclick = () => { S.filtre='vade'; renderList(app); };
   bar([['+ Yeni Cari','btn', () => cariSheet()]]);
@@ -897,6 +910,189 @@ function hatirlaticiSheet(id){
   });
 }
 
+
+// ---------- ortak defter (Firebase ile telefonlar arası eşitleme)
+// Firebase web ayarları gizli değildir; erişimi Firestore kuralları ve defter kodu korur.
+const FIREBASE_CONFIG = {
+  apiKey: "AIzaSyD2pvWo0g9-k2lM5H1X41dF1O-aqE2992Q",
+  authDomain: "cari-defteri.firebaseapp.com",
+  projectId: "cari-defteri",
+  storageBucket: "cari-defteri.firebasestorage.app",
+  messagingSenderId: "658401193436",
+  appId: "1:658401193436:web:db5498a28847594d22f319"
+};
+const FB_SURUM = '10.14.1';
+const BULUT = { db:null, abone:null, son:{}, durum:'kapali', hata:'', cihaz: (() => { try { let c = localStorage.getItem(KEY+'.cihaz'); if (!c) { c = uid(); localStorage.setItem(KEY+'.cihaz', c); } return c; } catch(e){ return 'x'; } })() };
+const KOD_HARF = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+function yeniKod(){ const a = new Uint32Array(24); crypto.getRandomValues(a); return [...a].map(n => KOD_HARF[n % KOD_HARF.length]).join(''); }
+const kodTemiz = k => String(k||'').toUpperCase().replace(/[^A-Z0-9]/g,'');
+const kodGoster = k => kodTemiz(k).match(/.{1,4}/g)?.join('-') || '';
+
+function scriptYukle(src){ return new Promise((ok, red) => { if (document.querySelector(`script[src="${src}"]`)) return ok(); const s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = () => red(new Error('yuklenemedi')); document.head.appendChild(s); }); }
+async function firebaseHazirla(){
+  if (BULUT.db) return BULUT.db;
+  if (!FIREBASE_CONFIG) throw new Error('ayar-yok');
+  const t = n => `https://www.gstatic.com/firebasejs/${FB_SURUM}/firebase-${n}-compat.js`;
+  await scriptYukle(t('app')); await scriptYukle(t('auth')); await scriptYukle(t('firestore'));
+  if (!firebase.apps.length) firebase.initializeApp(FIREBASE_CONFIG);
+  const db = firebase.firestore();
+  try { await db.enablePersistence({synchronizeTabs:true}); } catch(e){ /* çevrimdışı önbellek kullanılamıyor, sorun değil */ }
+  await firebase.auth().signInAnonymously();
+  BULUT.db = db; return db;
+}
+
+function kayitHaritasi(){
+  const m = {};
+  S.cariler.forEach(x => m['c_'+x.id] = {tip:'cari', veri:x});
+  S.hareketler.forEach(x => m['h_'+x.id] = {tip:'hareket', veri:x});
+  S.urunler.forEach(x => m['u_'+x.id] = {tip:'urun', veri:x});
+  S.hatirlaticilar.forEach(x => m['r_'+x.id] = {tip:'hatirlatici', veri:x});
+  return m;
+}
+const temizJSON = v => JSON.parse(JSON.stringify(v)); // undefined alanları atar
+const kayitlarRef = () => BULUT.db.collection('defterler').doc(kodTemiz(S.ayarlar.defterKod)).collection('kayitlar');
+
+// Yerel değişiklikleri buluta yazar (yalnızca değişenleri)
+function bulutGonder(){
+  if (BULUT.durum==='kapali' || !BULUT.db || !S.ayarlar.defterKod) return;
+  const simdi = kayitHaritasi(), yazilacak = [];
+  for (const [id, k] of Object.entries(simdi)) { const j = JSON.stringify(k.veri); if (BULUT.son[id] !== j) { yazilacak.push(['set', id, k]); BULUT.son[id] = j; } }
+  for (const id of Object.keys(BULUT.son)) if (!simdi[id]) { yazilacak.push(['sil', id]); delete BULUT.son[id]; }
+  if (!yazilacak.length) return;
+  const ref = kayitlarRef(), ts = firebase.firestore.FieldValue.serverTimestamp();
+  for (let i = 0; i < yazilacak.length; i += 400) {
+    const b = BULUT.db.batch();
+    yazilacak.slice(i, i+400).forEach(([op, id, k]) => op==='set' ? b.set(ref.doc(id), {tip:k.tip, veri:temizJSON(k.veri), t:ts, cihaz:BULUT.cihaz}) : b.delete(ref.doc(id)));
+    b.commit().catch(e => { BULUT.hata = e.code || 'yazma'; durumGoster(); });
+  }
+}
+
+function bulutUygula(snap){
+  const c=[], h=[], u=[], r=[], son={};
+  snap.docs.forEach(d => { const x = d.data(); if (!x || !x.veri) return; son[d.id] = JSON.stringify(x.veri);
+    ({cari:c, hareket:h, urun:u, hatirlatici:r})[x.tip]?.push(x.veri); });
+  S.cariler=c; S.hareketler=h; S.urunler=u; S.hatirlaticilar=r; BULUT.son=son;
+  yerelKaydet();
+  if (!$('#sheetHost').innerHTML) render();
+}
+
+function abonelikBaslat(){
+  if (BULUT.abone) BULUT.abone();
+  BULUT.durum = 'baglaniyor'; durumGoster();
+  BULUT.abone = kayitlarRef().onSnapshot({includeMetadataChanges:true}, snap => {
+    BULUT.durum = snap.metadata.fromCache ? 'cevrimdisi' : (snap.metadata.hasPendingWrites ? 'gonderiyor' : 'bagli');
+    BULUT.hata = '';
+    if (!snap.metadata.hasPendingWrites || snap.docChanges().length) bulutUygula(snap);
+    durumGoster();
+  }, e => { BULUT.durum = 'hata'; BULUT.hata = e.code || 'okuma'; durumGoster(); });
+}
+
+async function bulutBaglan(){
+  if (!S.ayarlar.defterKod || !FIREBASE_CONFIG) return;
+  try { await firebaseHazirla(); abonelikBaslat(); }
+  catch(e){ BULUT.durum = 'hata'; BULUT.hata = e.message==='yuklenemedi' ? 'internet' : (e.code || e.message); durumGoster(); }
+}
+
+const DURUM_YAZI = {kapali:'', baglaniyor:'Bağlanıyor…', bagli:'Eşitlendi', gonderiyor:'Gönderiliyor…', cevrimdisi:'Çevrimdışı', hata:'Eşitleme hatası'};
+function durumGoster(){
+  const el = $('#bulutDurum'); if (!el) return;
+  el.hidden = !S.ayarlar.defterKod;
+  el.dataset.d = BULUT.durum;
+  el.querySelector('span').textContent = DURUM_YAZI[BULUT.durum] || '';
+}
+function hataYazi(k){
+  if (k==='permission-denied') return 'Erişim reddedildi. Kodu kontrol edin.';
+  if (k==='internet' || k==='unavailable') return 'İnternete bağlanılamadı. Kayıtlar telefonda duruyor, internet gelince eşitlenecek.';
+  if (k==='auth/operation-not-allowed') return 'Firebase\'de anonim giriş kapalı.';
+  return 'Eşitlenemedi (' + k + '). Biraz sonra tekrar deneyin.';
+}
+
+function ortakDefterSheet(adim){
+  const kod = S.ayarlar.defterKod;
+  if (!FIREBASE_CONFIG) { sheet(`<h2>Ortak defter</h2><p>Ortak defter henüz kurulmadı.</p><button class="btn" id="f-cancel">Kapat</button>`, close => { $('#f-cancel').onclick = close; }); return; }
+  if (kod) {
+    sheet(`
+      <h2>Ortak defter</h2>
+      <p>Bu telefon ortak deftere bağlı. Aynı kodu giren her telefon aynı kayıtları görür; birinde yazılan birkaç saniye içinde diğerlerinde de görünür.</p>
+      <div class="kod-kutu"><small>Defter kodu</small><b class="num" id="kodYazi">${kodGoster(kod)}</b></div>
+      <div class="actions"><button class="btn" id="k-kopya">Kodu kopyala</button><button class="btn ghost" id="k-paylas">Kodu gönder</button></div>
+      <p>Durum: <b>${DURUM_YAZI[BULUT.durum]||'—'}</b>${BULUT.hata?`<br><span class="c-borc">${esc(hataYazi(BULUT.hata))}</span>`:''}</p>
+      <p style="font-size:.82rem">Kodu sadece güvendiğiniz kişilerle paylaşın. Kodu bilen herkes kayıtları görür ve değiştirebilir.</p>
+      <div class="actions" id="ayrWrap"><button class="btn danger" id="k-ayril">Bu telefonu ortak defterden ayır</button></div>
+      <button class="btn ghost" id="f-cancel">Kapat</button>`, close => {
+      $('#f-cancel').onclick = close;
+      $('#k-kopya').onclick = async () => { try { await navigator.clipboard.writeText(kodGoster(kod)); toast('Kod kopyalandı'); } catch(e){ const r=document.createRange(); r.selectNodeContents($('#kodYazi')); getSelection().removeAllRanges(); getSelection().addRange(r); toast('Kodu seçip kopyalayın'); } };
+      $('#k-paylas').onclick = () => paylas({text:`Cari Defteri ortak defter kodu:\n${kodGoster(kod)}\n\nUygulama: ${location.origin}${location.pathname}\nUygulamada Yedek → Ortak defter → Deftere katıl'a basıp bu kodu yapıştırın.`, title:'Defter kodu'});
+      $('#k-ayril').onclick = () => {
+        $('#ayrWrap').innerHTML = `<div style="width:100%;display:flex;flex-direction:column;gap:8px"><span class="err">Kayıtlar bu telefonda kalır ama artık eşitlenmez. Ortak defterdeki kayıtlar silinmez.</span><button class="btn borc" id="k-ayril2">Evet, ayır</button></div>`;
+        $('#k-ayril2').onclick = () => { if (BULUT.abone) BULUT.abone(); BULUT.abone=null; BULUT.durum='kapali'; BULUT.son={}; delete S.ayarlar.defterKod; yerelKaydet(); close(); toast('Ortak defterden ayrıldı'); };
+      };
+    });
+    return;
+  }
+  if (adim === 'katil') {
+    sheet(`
+      <h2>Deftere katıl</h2>
+      <p>Diğer telefonda <b>Yedek → Ortak defter → Kodu kopyala</b> deyip kodu bu telefona gönderin, sonra buraya yapıştırın.</p>
+      <label>Defter kodu<input id="k-kod" class="num" autocapitalize="characters" autocomplete="off" placeholder="XXXX-XXXX-XXXX-XXXX-XXXX-XXXX"></label>
+      <div class="err" id="f-err"></div>
+      <div class="actions"><button class="btn ghost" id="k-geri">Geri</button><button class="btn" id="k-baglan">Bağlan</button></div>`, close => {
+      $('#k-kod').focus();
+      $('#k-geri').onclick = () => ortakDefterSheet();
+      $('#k-baglan').onclick = async () => {
+        const k = kodTemiz($('#k-kod').value);
+        if (k.length < 20) { $('#f-err').textContent = 'Kod eksik görünüyor. 24 harf ve rakam olmalı.'; return; }
+        $('#k-baglan').disabled = true; $('#f-err').innerHTML = '<span style="color:var(--muted)">Bağlanıyor…</span>';
+        try {
+          await firebaseHazirla();
+          const ref = BULUT.db.collection('defterler').doc(k).collection('kayitlar');
+          const snap = await ref.get({source:'server'});
+          if (snap.empty) { $('#f-err').textContent = 'Bu kodla bir defter bulunamadı. Kodu kontrol edin.'; $('#k-baglan').disabled = false; return; }
+          const yerelVar = S.cariler.length + S.hareketler.length;
+          const baglan = birlestir => {
+            const uzak = {}, uzakVeri = {};
+            snap.docs.forEach(d => { const x = d.data(); if (x && x.veri) { uzak[d.id] = JSON.stringify(x.veri); uzakVeri[d.id] = x; } });
+            const yerel = birlestir ? kayitHaritasi() : {};
+            const dizi = {cari:[], hareket:[], urun:[], hatirlatici:[]};
+            Object.values(yerel).forEach(k => dizi[k.tip].push(k.veri));            // bu telefondakiler
+            Object.entries(uzakVeri).forEach(([id, x]) => { if (!yerel[id]) dizi[x.tip]?.push(x.veri); }); // ortak defterdekiler
+            S.cariler = dizi.cari; S.hareketler = dizi.hareket; S.urunler = dizi.urun; S.hatirlaticilar = dizi.hatirlatici;
+            S.ayarlar.defterKod = k; BULUT.son = uzak; BULUT.durum = 'baglaniyor';
+            yerelKaydet(); bulutGonder(); abonelikBaslat(); close(); toast('Ortak deftere bağlandı');
+          };
+          if (!yerelVar) return baglan(false);
+          $('#f-err').innerHTML = `<span style="color:var(--fg)">Ortak defterde ${snap.size} kayıt var. Bu telefonda da ${yerelVar} cari/hareket var.</span>
+            <button class="btn" id="k-birles" style="margin-top:8px;width:100%">Bu telefondakileri de ekle</button>
+            <button class="btn ghost" id="k-sadece" style="margin-top:8px;width:100%">Sadece ortak defteri kullan</button>`;
+          $('#k-birles').onclick = () => baglan(true);
+          $('#k-sadece').onclick = () => baglan(false);
+        } catch(e){ $('#f-err').textContent = hataYazi(e.code || (e.message==='yuklenemedi'?'internet':e.message)); $('#k-baglan').disabled = false; }
+      };
+    });
+    return;
+  }
+  sheet(`
+    <h2>Ortak defter</h2>
+    <p>Birden fazla telefonda aynı kayıtları görmek için ortak defter açın. Kayıtlar internette (Google Firebase) saklanır; her telefonda ayrıca bir kopyası durur ve internet yokken de çalışır.</p>
+    <button class="btn" id="k-yeni">Bu telefonda ortak defter başlat</button>
+    <p style="font-size:.82rem;margin-top:-4px">Bu telefondaki bütün kayıtlar ortak deftere aktarılır, size bir kod verilir.</p>
+    <button class="btn ghost" id="k-katil">Başka telefondaki deftere katıl</button>
+    <div class="err" id="f-err"></div>
+    <button class="btn ghost" id="f-cancel">Kapat</button>`, close => {
+    $('#f-cancel').onclick = close;
+    $('#k-katil').onclick = () => ortakDefterSheet('katil');
+    $('#k-yeni').onclick = async () => {
+      $('#k-yeni').disabled = true; $('#f-err').innerHTML = '<span style="color:var(--muted)">Hazırlanıyor…</span>';
+      try {
+        await firebaseHazirla();
+        S.ayarlar.defterKod = yeniKod(); BULUT.son = {}; BULUT.durum = 'baglaniyor';
+        yerelKaydet(); bulutGonder(); abonelikBaslat();
+        ortakDefterSheet();
+      } catch(e){ delete S.ayarlar.defterKod; $('#f-err').textContent = hataYazi(e.code || (e.message==='yuklenemedi'?'internet':e.message)); $('#k-yeni').disabled = false; }
+    };
+  });
+}
+
 // ---------- paylaşım / yedek
 async function paylas({text, file, title}){
   try {
@@ -945,6 +1141,7 @@ function yedekSheet(){
   const oto = otoYedekler().slice().reverse();
   sheet(`
     <h2>Yedek</h2>
+    ${FIREBASE_CONFIG ? `<button class="ortak-btn" id="b-ortak"><span><b>Ortak defter</b><small>${S.ayarlar.defterKod ? 'Bağlı · '+(DURUM_YAZI[BULUT.durum]||'') : 'Başka telefonlarla aynı kayıtları görün'}</small></span><span>›</span></button>` : ''}
     <p>Son yedek: <b>${tarih}</b> · ${S.cariler.length} cari, ${S.hareketler.length} hareket</p>
     <button class="btn" id="b-al">Yedek al (Dosyalar / WhatsApp)</button>
     <label>Yedeklerin gideceği e-posta<input id="b-eposta" type="email" inputmode="email" autocomplete="email" value="${esc(S.ayarlar.eposta||'')}" placeholder="ornek@mail.com"></label>
@@ -957,6 +1154,7 @@ function yedekSheet(){
     <p style="font-size:.8rem">Otomatik kopyalar yanlışlıkla silinen kayıtları geri getirmek içindir. Telefon kaybolursa işe yaramaz; bunun için ara sıra yedek alıp e-postanıza gönderin.</p>
     <button class="btn ghost" id="f-cancel">Kapat</button>`, close => {
     $('#f-cancel').onclick = close;
+    if ($('#b-ortak')) $('#b-ortak').onclick = () => ortakDefterSheet();
     const epostaKaydet = () => { const v = $('#b-eposta').value.trim(); if (v !== (S.ayarlar.eposta||'')) { S.ayarlar.eposta = v; save(); } return v; };
     $('#b-eposta').onchange = epostaKaydet;
     $('#b-al').onclick = async () => { epostaKaydet(); await yedekAl(false); };
@@ -1011,6 +1209,7 @@ if (!S.urunler.length && S.hareketler.some(h=>h.kalemler&&h.kalemler.length)) {
   save();
 }
 render();
+bulutBaglan();
 if ('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js').catch(()=>{});
 })();
 </script>
