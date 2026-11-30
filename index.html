@@ -1219,6 +1219,36 @@ function otoYedekAl(){
   try { localStorage.setItem(OTO_KEY, JSON.stringify(liste)); } catch(e){ try { localStorage.setItem(OTO_KEY, JSON.stringify(liste.slice(-2))); } catch(e2){} }
 }
 
+// ---------- test verisi
+const testMi = x => String(x && x.id || '').startsWith('test_');
+function testVarMi(){ return S.cariler.some(testMi) || S.hareketler.some(testMi) || S.urunler.some(testMi) || S.hatirlaticilar.some(testMi); }
+function testSil(){
+  S.cariler = S.cariler.filter(x => !testMi(x));
+  S.hareketler = S.hareketler.filter(x => !testMi(x) && !String(x.cariId).startsWith('test_'));
+  S.urunler = S.urunler.filter(x => !testMi(x));
+  S.hatirlaticilar = S.hatirlaticilar.filter(x => !testMi(x));
+}
+function testEkle(){
+  testSil();
+  const g = n => gunEkle(today(), n), t = Date.now();
+  const not = 'Deneme kaydı, gerçek değil';
+  S.cariler.push(
+    {id:'test_c1', ad:'TEST · Yılmaz İnşaat', telefon:'0500 000 00 01', adres:'Konya', notlar:not, olusturma:t},
+    {id:'test_c2', ad:'TEST · Ali Usta', telefon:'0500 000 00 02', adres:'', notlar:not, olusturma:t},
+    {id:'test_c3', ad:'TEST · Demir Tedarik', telefon:'', adres:'', notlar:not, olusturma:t});
+  S.hareketler.push(
+    {id:'test_h1', cariId:'test_c1', tur:'S', tutar:4500, kalemler:[{ad:'TEST · Galvaniz boru', miktar:30, fiyat:150}], aciklama:'TEST kaydı', tarih:g(-20), vade:g(-5), olusturma:t+1},
+    {id:'test_h2', cariId:'test_c1', tur:'T', tutar:2000, odeme:'kart', aciklama:'TEST kaydı', tarih:g(-3), olusturma:t+2},
+    {id:'test_h3', cariId:'test_c2', tur:'S', tutar:100, kalemler:[{ad:'TEST · Tabak', miktar:5, fiyat:20}], aciklama:'TEST kaydı', tarih:today(), vade:g(2), olusturma:t+3},
+    {id:'test_h4', cariId:'test_c3', tur:'L', tutar:8000, kalemler:[{ad:'TEST · Profil 40x40', miktar:100, fiyat:80}], aciklama:'TEST kaydı', tarih:g(-10), vade:g(20), olusturma:t+4},
+    {id:'test_h5', cariId:'test_c3', tur:'O', tutar:3000, odeme:'havale', aciklama:'TEST kaydı', tarih:g(-1), olusturma:t+5});
+  S.urunler.push(
+    {id:'test_u1', ad:'TEST · Galvaniz boru', satisFiyat:150, son:t},
+    {id:'test_u2', ad:'TEST · Tabak', satisFiyat:20, son:t},
+    {id:'test_u3', ad:'TEST · Profil 40x40', alisFiyat:80, son:t});
+  S.hatirlaticilar.push({id:'test_r1', ad:'TEST · Kasko sigortası', tarih:g(5), tekrar:'yil', onceGun:3, tutar:0, not:not, tamam:false});
+}
+
 function yedekSheet(){
   const tarih = S.sonYedek ? new Date(S.sonYedek).toLocaleDateString('tr-TR') : 'hiç alınmadı';
   const oto = otoYedekler().slice().reverse();
@@ -1235,7 +1265,14 @@ function yedekSheet(){
     <div class="r-h">Otomatik günlük kopyalar (bu telefonda)</div>
     <div class="r-list">${oto.length ? oto.map((o,i)=>`<button class="u-row" data-o="${i}"><span>${trDate(o.gun)}<small>${o.veri.cariler.length} cari, ${o.veri.hareketler.length} hareket</small></span><span class="num" style="color:var(--accent)">Geri yükle ›</span></button>`).join('') : '<div class="empty" style="padding:14px">Henüz otomatik kopya yok. Uygulama her gün ilk açılışta bir kopya saklar.</div>'}</div>
     <p style="font-size:.8rem">Otomatik kopyalar yanlışlıkla silinen kayıtları geri getirmek içindir. Telefon kaybolursa işe yaramaz; bunun için ara sıra yedek alıp e-postanıza gönderin.</p>
+    <div class="r-h">Test verisi</div>
+    ${testVarMi()
+      ? `<p>Uygulamada <b>TEST ·</b> ile başlayan deneme kayıtları var.</p><button class="btn danger" id="b-test-sil">Test verilerini sil</button>`
+      : `<p>Uygulamayı denemek için örnek kayıtlar ekler. Hepsinin adı <b>TEST ·</b> ile başlar, gerçek kayıtlarınıza dokunmaz ve tek düğmeyle silinir.</p><button class="btn ghost" id="b-test">Test verisi ekle</button>`}
+    ${S.ayarlar.defterKod ? `<p style="font-size:.8rem">Ortak deftere bağlısınız: test verileri diğer telefonlarda da görünür.</p>` : ''}
     <button class="btn ghost" id="f-cancel">Kapat</button>`, close => {
+    if ($('#b-test')) $('#b-test').onclick = () => { testEkle(); if (save()) { close(); toast('Test verileri eklendi'); } };
+    if ($('#b-test-sil')) $('#b-test-sil').onclick = () => { testSil(); if (save()) { close(); toast('Test verileri silindi'); } };
     $('#f-cancel').onclick = close;
     if ($('#b-ortak')) $('#b-ortak').onclick = () => ortakDefterSheet();
     const epostaKaydet = () => { const v = $('#b-eposta').value.trim(); if (v !== (S.ayarlar.eposta||'')) { S.ayarlar.eposta = v; save(); } return v; };
