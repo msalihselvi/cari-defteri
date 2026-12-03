@@ -253,6 +253,19 @@ input::-webkit-date-and-time-value{text-align:left}
 .g-row small{color:var(--muted)}
 .g-row .btn{align-self:flex-start}
 .seg3.yetki button{font-size:.78rem;padding:8px 4px}
+.kur-kart{background:var(--card);border:2px solid var(--accent);border-radius:16px;padding:14px;margin-bottom:12px;display:flex;flex-direction:column;gap:10px}
+.kur-bas{display:flex;gap:12px;align-items:center}
+.kur-bas img{border-radius:12px;flex:none}
+.kur-bas small{display:block;color:var(--muted);font-size:.85rem;margin-top:2px}
+.kur-adim{margin:0;padding-left:20px;line-height:1.55;font-size:.93rem}
+.kur-adim li{margin-bottom:4px}
+.paylas-ikon{display:inline-flex;vertical-align:-3px;color:#0a84ff}
+.kur-not{font-size:.82rem;color:var(--muted);background:var(--bg);border-radius:10px;padding:8px 10px;line-height:1.45}
+.kur-kart .btn{align-self:flex-start}
+.bulut[hidden]{display:none}
+/* uygulama hissi */
+html,body{overscroll-behavior-y:none}
+button,.row,.chip,.qbtn,.ibtn{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
 </style>
 </head>
 <body>
@@ -391,9 +404,14 @@ function renderList(app){
     ${yakinH.length ? `<div class="hat-kart"><div class="r-h" style="margin:0 0 6px">Yaklaşan son günler</div>${yakinH.map(r=>`<button class="hat-row" data-hr="${esc(r.id)}"><span><b>${esc(r.ad)}</b><small>${trDate(r.tarih)}${r.tutar?` · ${tl(r.tutar)} ₺`:''}</small></span><span class="pill ${r.kalan<0?'gec':r.kalan<=1?'gec':'yakin'}">${kalanYazi(r.kalan)}</span></button>`).join('')}</div>` : ''}
     ${vadeGec.length ? `<button class="vade-warn" id="vadeFiltre"><span><b>Vadesi geçen ${vadeGec.length} cari</b><br>Toplam ${tl(vadeGecTop)} ₺ gecikmiş alacak</span><span class="vw-go">Göster ›</span></button>` : ''}
     ${vadeBorc.length ? `<div class="vade-warn sen"><span><b>Ödemeniz gecikti: ${vadeBorc.length} cari</b><br>Toplam ${tl(vadeBorcTop)} ₺</span></div>` : ''}
-    ${safariMi ? `<div class="safari-warn">
-      <b>Safari'den açtınız.</b> Buradaki kayıtlar ana ekrandaki Cari uygulamasında görünmez; iPhone ikisini ayrı tutar.
-      ${S.cariler.length ? `<ol><li>Burada <b>Yedek al</b>'a basın ve dosyayı <b>Dosyalar'a kaydedin</b>.</li><li>Ana ekrandaki Cari'yi açın: <b>Yedek → Yedekten geri yükle → Birleştir</b>.</li><li>Bundan sonra sadece ana ekrandaki uygulamayı kullanın.</li></ol><button class="btn sm" id="safariYedek">Yedek al</button>` : `<br>Paylaş → <b>Ana Ekrana Ekle</b> deyip uygulamayı oradan kullanın.`}
+    ${safariMi ? `<div class="kur-kart">
+      <div class="kur-bas"><img src="icon-180.png" alt="" width="52" height="52"><div><b>Cari'yi uygulama olarak yükleyin</b><small>Tam ekran açılır, internetsiz de çalışır.</small></div></div>
+      <ol class="kur-adim">
+        <li>Alttaki <b>Paylaş</b> düğmesine basın <span class="paylas-ikon" aria-hidden="true"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"/><path d="M8 7l4-4 4 4"/><path d="M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7"/></svg></span></li>
+        <li>Listede <b>Ana Ekrana Ekle</b>'yi seçin, sonra <b>Ekle</b>'ye basın.</li>
+        <li>Ana ekrandaki <b>Cari</b> simgesinden açın. Safari'yi kapatabilirsiniz.</li>
+      </ol>
+      ${S.cariler.length ? `<div class="kur-not">Safari'de ${S.cariler.length} cari kaydınız var. Uygulamaya taşımak için: burada <b>Yedek al</b> → Dosyalar'a kaydet, sonra uygulamada <b>Yedek → Yedek dosyasından yükle → Birleştir</b>. Ortak defter kullanıyorsanız gerek yok, kayıtlar kendiliğinden gelir.</div><button class="btn sm" id="safariYedek">Yedek al</button>` : ''}
     </div>` : ''}
     ${yedekUyari && !safariMi ? `<div class="warn"><span>${gun===null?'Henüz yedek almadınız.':'Bugünkü yedeği almadınız.'} Telefon kaybolursa kayıtlar gider.</span><button class="btn sm" id="quickBackup">Yedek al</button></div>` : ''}
     <section class="month">
@@ -1089,6 +1107,7 @@ function bulutUygula(snap){
   S.yonetim = yon || {}; BULUT.son = son;
   yerelKaydet();
   if (!snap.metadata.fromCache) uyeKaydol();
+  if (!S.ayarlar.testIzin && testVarMi()) { testSil(); save(); }
   if (!$('#sheetHost').innerHTML) render();
 }
 
@@ -1499,6 +1518,7 @@ function testSil(){
   S.hareketler = S.hareketler.filter(x => !testMi(x) && !String(x.cariId).startsWith('test_'));
   S.urunler = S.urunler.filter(x => !testMi(x));
   S.hatirlaticilar = S.hatirlaticilar.filter(x => !testMi(x));
+  S.gecmis = S.gecmis.filter(g => !String(g.kayitId||'').startsWith('test_'));
 }
 function testEkle(){
   testSil();
@@ -1544,8 +1564,8 @@ function yedekSheet(){
       : `<p>Uygulamayı denemek için örnek kayıtlar ekler. Hepsinin adı <b>TEST ·</b> ile başlar, gerçek kayıtlarınıza dokunmaz ve tek düğmeyle silinir.</p><button class="btn ghost" id="b-test">Test verisi ekle</button>`}
     ${S.ayarlar.defterKod ? `<p style="font-size:.8rem">Ortak deftere bağlısınız: test verileri diğer telefonlarda da görünür.</p>` : ''}
     <button class="btn ghost" id="f-cancel">Kapat</button>`, close => {
-    if ($('#b-test')) $('#b-test').onclick = () => { testEkle(); if (save()) { close(); toast('Test verileri eklendi'); } };
-    if ($('#b-test-sil')) $('#b-test-sil').onclick = () => { testSil(); if (save()) { close(); toast('Test verileri silindi'); } };
+    if ($('#b-test')) $('#b-test').onclick = () => { S.ayarlar.testIzin = true; testEkle(); if (save()) { close(); toast('Test verileri eklendi'); } };
+    if ($('#b-test-sil')) $('#b-test-sil').onclick = () => { S.ayarlar.testIzin = false; testSil(); if (save()) { close(); toast('Test verileri silindi'); } };
     $('#f-cancel').onclick = close;
     if ($('#b-ortak')) $('#b-ortak').onclick = () => ortakDefterSheet();
     $('#b-yonetim').onclick = () => yonetimSheet();
@@ -1604,8 +1624,8 @@ if (!S.urunler.length && S.hareketler.some(h=>h.kalemler&&h.kalemler.length)) {
   S.hareketler.slice().sort((a,b)=>a.tarih<b.tarih?-1:1).forEach(h => { if (h.kalemler) urunOgren(h.kalemler, h.tur==='L'?'L':'S'); });
   save();
 }
-// test verisi bir kez kendiliğinden eklenir; silinirse geri gelmez
-if (!S.ayarlar.testEklendi) { S.ayarlar.testEklendi = Date.now(); if (!testVarMi()) testEkle(); save(); }
+// Test verileri kaldırıldı: telefonda ve ortak defterde kalan test kayıtları silinir (Yedek'ten elle eklenmedikçe)
+if (!S.ayarlar.testSilindi) { S.ayarlar.testSilindi = Date.now(); S.ayarlar.testIzin = false; if (testVarMi()) { testSil(); save(); } else yerelKaydet(); }
 render();
 bulutBaglan();
 if ('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js').catch(()=>{});
