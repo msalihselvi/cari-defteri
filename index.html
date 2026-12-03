@@ -1107,7 +1107,7 @@ function bulutUygula(snap){
   S.yonetim = yon || {}; BULUT.son = son;
   yerelKaydet();
   if (!snap.metadata.fromCache) uyeKaydol();
-  if (!S.ayarlar.testIzin && testVarMi()) { testSil(); save(); }
+  if (testVarMi()) { testSil(); save(); }
   if (!$('#sheetHost').innerHTML) render();
 }
 
@@ -1520,26 +1520,6 @@ function testSil(){
   S.hatirlaticilar = S.hatirlaticilar.filter(x => !testMi(x));
   S.gecmis = S.gecmis.filter(g => !String(g.kayitId||'').startsWith('test_'));
 }
-function testEkle(){
-  testSil();
-  const g = n => gunEkle(today(), n), t = Date.now();
-  const not = 'Deneme kaydı, gerçek değil';
-  S.cariler.push(
-    {id:'test_c1', ad:'TEST · Yılmaz İnşaat', telefon:'0500 000 00 01', adres:'Konya', notlar:not, olusturma:t},
-    {id:'test_c2', ad:'TEST · Ali Usta', telefon:'0500 000 00 02', adres:'', notlar:not, olusturma:t},
-    {id:'test_c3', ad:'TEST · Demir Tedarik', telefon:'', adres:'', notlar:not, olusturma:t});
-  S.hareketler.push(
-    {id:'test_h1', cariId:'test_c1', tur:'S', tutar:4500, kalemler:[{ad:'TEST · Galvaniz boru', miktar:30, fiyat:150}], aciklama:'TEST kaydı', tarih:g(-20), vade:g(-5), olusturma:t+1},
-    {id:'test_h2', cariId:'test_c1', tur:'T', tutar:2000, odeme:'kart', aciklama:'TEST kaydı', tarih:g(-3), olusturma:t+2},
-    {id:'test_h3', cariId:'test_c2', tur:'S', tutar:100, kalemler:[{ad:'TEST · Tabak', miktar:5, fiyat:20}], aciklama:'TEST kaydı', tarih:today(), vade:g(2), olusturma:t+3},
-    {id:'test_h4', cariId:'test_c3', tur:'L', tutar:8000, kalemler:[{ad:'TEST · Profil 40x40', miktar:100, fiyat:80}], aciklama:'TEST kaydı', tarih:g(-10), vade:g(20), olusturma:t+4},
-    {id:'test_h5', cariId:'test_c3', tur:'O', tutar:3000, odeme:'havale', aciklama:'TEST kaydı', tarih:g(-1), olusturma:t+5});
-  S.urunler.push(
-    {id:'test_u1', ad:'TEST · Galvaniz boru', satisFiyat:150, son:t},
-    {id:'test_u2', ad:'TEST · Tabak', satisFiyat:20, son:t},
-    {id:'test_u3', ad:'TEST · Profil 40x40', alisFiyat:80, son:t});
-  S.hatirlaticilar.push({id:'test_r1', ad:'TEST · Kasko sigortası', tarih:g(5), tekrar:'yil', onceGun:3, tutar:0, not:not, tamam:false});
-}
 
 function yedekSheet(){
   const tarih = S.sonYedek ? new Date(S.sonYedek).toLocaleDateString('tr-TR') : 'hiç alınmadı';
@@ -1558,14 +1538,7 @@ function yedekSheet(){
     <div class="r-h">Otomatik günlük kopyalar (bu telefonda)</div>
     <div class="r-list">${oto.length ? oto.map((o,i)=>`<button class="u-row" data-o="${i}"><span>${trDate(o.gun)}<small>${o.veri.cariler.length} cari, ${o.veri.hareketler.length} hareket</small></span><span class="num" style="color:var(--accent)">Geri yükle ›</span></button>`).join('') : '<div class="empty" style="padding:14px">Henüz otomatik kopya yok. Uygulama her gün ilk açılışta bir kopya saklar.</div>'}</div>
     <p style="font-size:.8rem">Otomatik kopyalar yanlışlıkla silinen kayıtları geri getirmek içindir. Telefon kaybolursa işe yaramaz; bunun için ara sıra yedek alıp e-postanıza gönderin.</p>
-    <div class="r-h">Test verisi</div>
-    ${testVarMi()
-      ? `<p>Uygulamada <b>TEST ·</b> ile başlayan deneme kayıtları var.</p><button class="btn danger" id="b-test-sil">Test verilerini sil</button>`
-      : `<p>Uygulamayı denemek için örnek kayıtlar ekler. Hepsinin adı <b>TEST ·</b> ile başlar, gerçek kayıtlarınıza dokunmaz ve tek düğmeyle silinir.</p><button class="btn ghost" id="b-test">Test verisi ekle</button>`}
-    ${S.ayarlar.defterKod ? `<p style="font-size:.8rem">Ortak deftere bağlısınız: test verileri diğer telefonlarda da görünür.</p>` : ''}
     <button class="btn ghost" id="f-cancel">Kapat</button>`, close => {
-    if ($('#b-test')) $('#b-test').onclick = () => { S.ayarlar.testIzin = true; testEkle(); if (save()) { close(); toast('Test verileri eklendi'); } };
-    if ($('#b-test-sil')) $('#b-test-sil').onclick = () => { S.ayarlar.testIzin = false; testSil(); if (save()) { close(); toast('Test verileri silindi'); } };
     $('#f-cancel').onclick = close;
     if ($('#b-ortak')) $('#b-ortak').onclick = () => ortakDefterSheet();
     $('#b-yonetim').onclick = () => yonetimSheet();
@@ -1624,8 +1597,8 @@ if (!S.urunler.length && S.hareketler.some(h=>h.kalemler&&h.kalemler.length)) {
   S.hareketler.slice().sort((a,b)=>a.tarih<b.tarih?-1:1).forEach(h => { if (h.kalemler) urunOgren(h.kalemler, h.tur==='L'?'L':'S'); });
   save();
 }
-// Test verileri kaldırıldı: telefonda ve ortak defterde kalan test kayıtları silinir (Yedek'ten elle eklenmedikçe)
-if (!S.ayarlar.testSilindi) { S.ayarlar.testSilindi = Date.now(); S.ayarlar.testIzin = false; if (testVarMi()) { testSil(); save(); } else yerelKaydet(); }
+// Eski sürümlerden kalan test kayıtları (id test_) telefonda ve ortak defterde silinir
+if (testVarMi()) { testSil(); save(); }
 render();
 bulutBaglan();
 if ('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js').catch(()=>{});
