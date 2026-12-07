@@ -48,6 +48,8 @@ input:focus,textarea:focus,button:focus-visible{outline:2px solid var(--accent);
 .row{display:flex;align-items:center;gap:10px;padding:13px 14px;border:0;border-bottom:1px solid var(--line);background:none;color:inherit;text-align:left;width:100%;font:inherit;cursor:pointer}
 .row:last-child{border-bottom:0}
 .row:active{background:var(--bg)}
+.row.vurgu{background:var(--warn-bg)}
+.r-h.ara-h{margin:14px 2px 0}
 .row .main{flex:1;min-width:0}
 .row .name{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .row .sub{font-size:.8rem;color:var(--muted);margin-top:2px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -352,6 +354,22 @@ function render(){
   S.view==='list' ? renderList($('#app')) : renderDetail($('#app'));
 }
 
+// ---------- hareket arama: yazılan her kelime cari, ürün, not, tür, tarih veya tutarda geçmeli
+const kalemOzet = h => (h.kalemler||[]).map(k => `${k.ad||''} ${sayi(k.miktar)} × ${tl(k.fiyat)}`.trim()).join(' · ');
+function hareketAra(q){
+  const kelimeler = q.toLocaleLowerCase('tr').split(/\s+/).filter(w => w && w!=='₺' && w!=='tl');
+  if (!kelimeler.length) return [];
+  const adlar = new Map(S.cariler.map(c => [c.id, c.ad||'']));
+  const para = n => { const v = tl(n); return `${v} ${v.replace(/\./g,'')}`; }; // 1.250,00 ve 1250,00
+  return S.hareketler.filter(h => {
+    if (!adlar.has(h.cariId)) return false;
+    const metin = [adlar.get(h.cariId), h.aciklama||'', tur(h).ad, ODEME[h.odeme]||'', trDate(h.tarih), para(h.tutar),
+      ...(h.kalemler||[]).map(k => `${k.ad||''} ${para(k.fiyat)}`)].join(' ').toLocaleLowerCase('tr');
+    return kelimeler.every(w => metin.includes(w));
+  }).map(h => ({...h, cariAd:adlar.get(h.cariId)}))
+    .sort((a,b) => a.tarih===b.tarih ? (b.olusturma||0)-(a.olusturma||0) : a.tarih<b.tarih?1:-1);
+}
+
 function renderList(app){
   let alacak=0, borc=0;
   const rows = S.cariler.map(c => ({...c, ...bakiye(c.id)}));
@@ -380,6 +398,7 @@ function renderList(app){
   if (f==='vade') { shown.length = 0; rows.filter(r=>vd[r.id].gecikmis>0.004).sort((a,b)=>vd[b.id].gecikmis-vd[a.id].gecikmis).forEach(r=>shown.push(r)); }
   const harf = ad => (ad||'?').trim().split(/\s+/).slice(0,2).map(w=>w[0]).join('').toLocaleUpperCase('tr');
   const renkNo = id => [...String(id)].reduce((s,c)=>s+c.charCodeAt(0),0) % 6;
+  const bulunan = hareketAra(S.q);
   const tarihStr = new Date().toLocaleDateString('tr-TR',{day:'numeric',month:'long',weekday:'long'});
   app.innerHTML = `
     <header class="hero">
@@ -423,14 +442,14 @@ function renderList(app){
         <div><small>Ödeme</small><b class="num">${tl(buAy.O)}</b></div>
       </div>
     </section>
-    <div class="search"><input id="q" type="search" placeholder="Cari ara" value="${esc(S.q)}" autocomplete="off"><button class="btn sm" id="yeniCari">+ Cari</button></div>
+    <div class="search"><input id="q" type="search" placeholder="Cari, ürün veya tutar ara" value="${esc(S.q)}" autocomplete="off"><button class="btn sm" id="yeniCari">+ Cari</button></div>
     <div class="chips" role="tablist">
       <button class="chip ${f==='tum'?'on':''}" data-f="tum">Tümü <span>${sayac.tum}</span></button>
       <button class="chip ${f==='borclu'?'on':''}" data-f="borclu">Borçlular <span>${sayac.borclu}</span></button>
       <button class="chip ${f==='alacakli'?'on':''}" data-f="alacakli">Alacaklılar <span>${sayac.alacakli}</span></button>
       ${vadeGec.length+vadeBorc.length ? `<button class="chip ${f==='vade'?'on':''} chip-red" data-f="vade">Vadesi geçen <span>${vadeGec.length+vadeBorc.length}</span></button>` : ''}
     </div>
-    <div class="list">
+    ${shown.length || !bulunan.length ? `<div class="list">
       ${shown.length ? shown.map(r => { const [cls,lbl]=durum(r.bak); return `
         <button class="row" data-id="${esc(r.id)}">
           <span class="av av${renkNo(r.id)}">${esc(harf(r.ad))}</span>
@@ -438,11 +457,26 @@ function renderList(app){
           <div class="amt"><div class="num ${cls==='borc'?'c-borc':cls==='alacak'?'c-alacak':''}">${tl(Math.abs(r.bak))} ₺</div>${vd[r.id].gecikmis>0.004 ? `<span class="pill gec">${gunFark(today(), vd[r.id].enEskiVade)} gün gecikti</span>` : vd[r.id].yakin>0.004 ? `<span class="pill yakin">Vade yakın</span>` : `<span class="pill ${cls}">${lbl}</span>`}</div>
         </button>`}).join('') :
         `<div class="empty">${S.cariler.length ? 'Bu filtreye uyan cari yok.' : '<b>Henüz cari yok.</b><br>Alttaki <b>Satış</b>, <b>Alış</b>, <b>Tahsilat</b> veya <b>Ödeme</b> düğmesine basın; cariyi orada ekleyebilirsiniz.'}</div>`}
+    </div>` : ''}
+    ${bulunan.length ? `<div class="r-h ara-h">Bulunan hareketler (${bulunan.length})</div>
+    <div class="list">
+      ${bulunan.slice(0,50).map(h => `
+        <button class="row" data-bul="${esc(h.id)}">
+          <div class="main"><div class="name">${esc(h.cariAd)}</div><div class="sub">${trDate(h.tarih)} · <span class="${tur(h).renk}">${tur(h).ad}</span>${h.aciklama ? ' · '+esc(h.aciklama) : ''}${h.kalemler ? ' · '+esc(kalemOzet(h)) : h.odeme && ODEME[h.odeme] ? ' · '+ODEME[h.odeme] : ''}</div></div>
+          <div class="amt"><div class="num ${tur(h).renk}">${tl(h.tutar)} ₺</div></div>
+        </button>`).join('')}
     </div>
+    ${bulunan.length>50 ? `<p class="note">İlk 50 hareket gösteriliyor. Aramayı daraltmak için bir kelime daha yazın.</p>` : ''}` : ''}
     <p class="note">Kırmızı: cari size borçlu · Yeşil: siz cariye borçlusunuz.<br>${S.ayarlar.defterKod ? 'Kayıtlar ortak defterde eşitlenir.' : 'Kayıtlar yalnızca bu telefonda durur.'} Ara sıra <b>Yedek</b> alın.</p>`;
   $('#q').addEventListener('input', e => { S.q = e.target.value; const pos = e.target.selectionStart; renderList(app); const i=$('#q'); i.focus(); i.setSelectionRange(pos,pos); });
   app.querySelectorAll('.chip').forEach(b => b.onclick = () => { S.filtre = b.dataset.f; renderList(app); });
   app.querySelectorAll('.row[data-id]').forEach(b => b.onclick = () => { S.view='detail'; S.cariId=b.dataset.id; window.scrollTo(0,0); render(); });
+  app.querySelectorAll('[data-bul]').forEach(b => b.onclick = () => {
+    const h = S.hareketler.find(x => x.id===b.dataset.bul);
+    S.view='detail'; S.cariId=h.cariId; render();
+    const satir = [...app.querySelectorAll('[data-h]')].find(x => x.dataset.h===h.id);
+    if (satir) { satir.classList.add('vurgu'); satir.scrollIntoView({block:'center'}); }
+  });
   $('#menu').onclick = yedekSheet;
   if ($('#quickBackup')) $('#quickBackup').onclick = () => yedekSheet();
   if ($('#safariYedek')) $('#safariYedek').onclick = () => yedekAl(false);
@@ -460,7 +494,6 @@ function renderDetail(app){
   const c = S.cariler.find(x=>x.id===S.cariId);
   const hs = S.hareketler.filter(h=>h.cariId===c.id).sort((a,b)=> a.tarih===b.tarih ? (a.olusturma||0)-(b.olusturma||0) : a.tarih<b.tarih?-1:1);
   let run=0; const withRun = hs.map(h => { run += tur(h).isaret*h.tutar; return {...h, run}; });
-  const kalemOzet = h => (h.kalemler||[]).map(k => `${esc(k.ad||'')} ${sayi(k.miktar)} × ${tl(k.fiyat)}`.trim()).join(' · ');
   const [cls,lbl] = durum(run);
   const vdc = vadeDurum(c.id);
   app.innerHTML = `
@@ -480,7 +513,7 @@ function renderDetail(app){
     <div class="list">
       ${withRun.length ? withRun.slice().reverse().map(h => `
         <button class="row" data-h="${esc(h.id)}">
-          <div class="main"><div class="name">${esc(h.aciklama || kalemOzet(h) || tur(h).ad)}</div><div class="sub">${trDate(h.tarih)} · <span class="${tur(h).renk}">${tur(h).ad}</span>${h.odeme && ODEME[h.odeme] ? ' · '+ODEME[h.odeme] : ''}${h.aciklama && kalemOzet(h) ? ' · '+kalemOzet(h) : ''}${h.vade ? ` · <span class="${h.vade<today()?'c-borc':''}">vade ${trDate(h.vade)}</span>` : ''}${hIz(h)}</div></div>
+          <div class="main"><div class="name">${esc(h.aciklama || kalemOzet(h) || tur(h).ad)}</div><div class="sub">${trDate(h.tarih)} · <span class="${tur(h).renk}">${tur(h).ad}</span>${h.odeme && ODEME[h.odeme] ? ' · '+ODEME[h.odeme] : ''}${h.aciklama && kalemOzet(h) ? ' · '+esc(kalemOzet(h)) : ''}${h.vade ? ` · <span class="${h.vade<today()?'c-borc':''}">vade ${trDate(h.vade)}</span>` : ''}${hIz(h)}</div></div>
           <div class="amt"><div class="num ${tur(h).renk}">${tur(h).isaret>0?'+':'−'}${tl(h.tutar)}</div><small class="num">bakiye ${tl(h.run)}</small></div>
         </button>`).join('') : `<div class="empty">Bu caride hareket yok.<br>Alttaki düğmelerden birine basın:<br><b>Satış</b> sattınız · <b>Alış</b> aldınız · <b>Tahsilat</b> para aldınız · <b>Ödeme</b> para verdiniz.</div>`}
     </div>`;
