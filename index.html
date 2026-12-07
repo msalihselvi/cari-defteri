@@ -273,7 +273,7 @@ button,.row,.chip,.qbtn,.ibtn{-webkit-user-select:none;user-select:none;-webkit-
 <div class="bar" id="bar"><div class="in" id="barIn"></div></div>
 <div id="sheetHost"></div>
 <div class="toast" id="toast" hidden></div>
-<input type="file" id="importFile" accept=".json,application/json" hidden>
+<input type="file" id="importFile" hidden>
 
 <script>
 (() => {
@@ -1491,7 +1491,8 @@ function ekstreGonder(c, rows){
 async function yedekAl(eposta){
   const d = new Date(), stamp = `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
   const data = JSON.stringify(veriPaketi(), null, 1);
-  const file = new File([data], `cari-yedek-${stamp}.json`, {type:'application/json'});
+  // iPhone .json dosyasını metin gibi açıp paylaşıyor; .cari uzantısı ve genel dosya türüyle her zaman dosya (ek) olarak gider
+  const file = new File([data], `cari-yedek-${stamp}.cari`, {type:'application/octet-stream'});
   if (eposta && S.ayarlar.eposta) { try { await navigator.clipboard.writeText(S.ayarlar.eposta); } catch(e){} }
   const r = await paylas({file, title:`Cari yedeği ${trDate(stamp)}`});
   if (r==='ok') { S.sonYedek = Date.now(); save(); render(); toast(eposta && S.ayarlar.eposta ? 'Mail\'i seçin, alıcıya adresinizi yapıştırın' : 'Yedek hazır. Dosyalar\'a veya WhatsApp\'a kaydedin.'); }
